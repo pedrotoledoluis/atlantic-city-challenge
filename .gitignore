@@ -1,0 +1,46 @@
+# Visual Studio / .NET
+.vs/
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+*.user
+*.userosscache
+*.sln.docstates
+*.suo
+packages/
+*.nupkg
+*.snk
+TestResults/
+*.log
+
+# Node.js / React (Frontend)
+node_modules/
+npm-debug.log
+yarn-error.log
+dist/
+build/
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Docker / System Volumes
+# (En caso de que se creen carpetas locales para volumenes)
+sqlserver-data/
+seaweed-data/
+
+# Misceláneos
+*.pid
+*.seed
+*.pid.lock

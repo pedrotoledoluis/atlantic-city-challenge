@@ -1,0 +1,150 @@
+services:
+  # Infrastructure
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ac-sqlserver
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=YourStrong@Password
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver-data:/var/opt/mssql
+    networks:
+      - ac-network
+
+  # Sidecar for DB initialization
+  db-setup:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ac-db-setup
+    user: root
+    depends_on:
+      - sqlserver
+    volumes:
+      - ../scripts:/scripts
+    environment:
+      - MSSQL_SA_PASSWORD=YourStrong@Password
+    command: /bin/bash /scripts/init-db.sh
+    networks:
+      - ac-network
+
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: ac-rabbitmq
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      - RABBITMQ_DEFAULT_USER=guest
+      - RABBITMQ_DEFAULT_PASS=guest
+    networks:
+      - ac-network
+
+  seaweedfs:
+    image: chrislusf/seaweedfs
+    container_name: ac-seaweedfs
+    ports:
+      - "9333:9333"
+      - "8333:8333"
+      - "8080:8080"
+      - "8888:8888"
+      - "18888:18888"
+    volumes:
+      - seaweed-data:/data
+    command: "server -s3 -filer -dir=/data"
+    networks:
+      - ac-network
+
+  # ... (rest of services remain same) ...
+  smtp4dev:
+    image: rnwood/smtp4dev:v3
+    container_name: ac-smtp4dev
+    ports:
+      - "2525:25"
+      - "5050:80"
+    networks:
+      - ac-network
+
+  gateway:
+    build:
+      context: ../src/Gateway
+    container_name: ac-gateway
+    environment:
+      - ReverseProxy__Clusters__auth-cluster__Destinations__destination1__Address=http://ac-auth-service:8080
+      - ReverseProxy__Clusters__control-cluster__Destinations__destination1__Address=http://ac-control-service:8080
+      - ReverseProxy__Clusters__processing-cluster__Destinations__destination1__Address=http://ac-processing-service:8080
+    ports:
+      - "5000:8080"
+    depends_on:
+      - auth-service
+      - control-service
+      - processing-service
+    networks:
+      - ac-network
+
+  auth-service:
+    build:
+      context: ../src/Services/AuthService
+    container_name: ac-auth-service
+    networks:
+      - ac-network
+
+  control-service:
+    build:
+      context: ../src/Services/ControlService
+    container_name: ac-control-service
+    environment:
+      - ConnectionStrings__DefaultConnection=Server=ac-sqlserver;Database=AtlanticCityDB;User Id=sa;Password=YourStrong@Password;TrustServerCertificate=True
+      - RabbitMQ__HostName=ac-rabbitmq
+      - SeaweedFS__FilerUrl=http://ac-seaweedfs:8888
+    depends_on:
+      - sqlserver
+      - db-setup
+      - rabbitmq
+      - seaweedfs
+    networks:
+      - ac-network
+
+  processing-service:
+    build:
+      context: ../src/Services/ProcessingService
+    container_name: ac-processing-service
+    environment:
+      - ConnectionStrings__DefaultConnection=Server=ac-sqlserver;Database=AtlanticCityDB;User Id=sa;Password=YourStrong@Password;TrustServerCertificate=True
+      - RabbitMQ__HostName=ac-rabbitmq
+    depends_on:
+      - sqlserver
+      - db-setup
+      - rabbitmq
+    networks:
+      - ac-network
+
+  notification-service:
+    build:
+      context: ../src/Services/NotificationService
+    container_name: ac-notification-service
+    environment:
+      - ConnectionStrings__DefaultConnection=Server=ac-sqlserver;Database=AtlanticCityDB;User Id=sa;Password=YourStrong@Password;TrustServerCertificate=True
+      - RabbitMQ__HostName=ac-rabbitmq
+      - SmtpSettings__Server=smtp.gmail.com
+      - SmtpSettings__Port=587
+      - SmtpSettings__UseSsl=true
+      - SmtpSettings__SenderName=Atlantic City Challenge
+      - SmtpSettings__SenderEmail=tu-correo@gmail.com
+      - SmtpSettings__Username=tu-correo@gmail.com
+      - SmtpSettings__Password=tu-contrasena-de-aplicacion
+    depends_on:
+      - sqlserver
+      - db-setup
+      - rabbitmq
+    networks:
+      - ac-network
+
+volumes:
+  sqlserver-data:
+  seaweed-data:
+
+
+networks:
+  ac-network:
+    driver: bridge
